@@ -25,9 +25,9 @@ jobs:
         android-sdkroot: ${{ env.ANDROID_HOME }}
         
     - name: Grant execute permission for gradlew
-      run: chmod +x ./android_app/gradlew
-      working-directory: ./
-      
+      run: chmod +x gradlew
+      working-directory: ./android_app
+
     - name: Build with Gradle
       run: ./gradlew assembleDebug
       working-directory: ./android_app
