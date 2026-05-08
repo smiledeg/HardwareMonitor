@@ -1,0 +1,22 @@
+# Android
+*.apk
+*.ap_
+*.dex
+.gradle/
+android_app/gradle-wrapper/gradle-8.2/
+android_app/sdk/
+android_app/local.properties
+
+# Python
+__pycache__/
+*.pyc
+*.exe
+HardwareMonitor.exe
+HardwareServer.exe
+
+# Logs
+*.log
+
+# IDE
+.idea/
+*.iml

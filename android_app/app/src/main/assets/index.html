@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#2b2b2b">
+    <title>硬件监控</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Arial, sans-serif; background: #1a1a1a; color: #fff; padding: 10px; max-width: 600px; margin: 0 auto; }
+        .header { text-align: center; padding: 15px 0; border-bottom: 1px solid #333; margin-bottom: 15px; }
+        .header h1 { font-size: 20px; color: #00aaff; }
+        .section { background: #2d2d2d; border-radius: 10px; padding: 15px; margin-bottom: 10px; }
+        .section h2 { font-size: 16px; color: #00aaff; margin-bottom: 10px; border-bottom: 1px solid #444; padding-bottom: 5px; }
+        .row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #3a3a3a; }
+        .row:last-child { border-bottom: none; }
+        .label { color: #888; font-size: 14px; }
+        .value { font-weight: bold; font-size: 14px; }
+        .temp { color: #00ff00; }
+        .load { color: #ff8800; }
+        .fan { color: #00ffff; }
+        .power { color: #ffff00; }
+        .mem { color: #ff00ff; }
+        .up { color: #ff6666; }
+        .down { color: #6666ff; }
+        .net-section { margin-top: 10px; }
+        .net-name { color: #00aaff; font-weight: bold; }
+        .status { text-align: center; color: #888; font-size: 12px; margin-top: 10px; }
+        .error { text-align: center; color: #ff6600; padding: 20px; }
+        .refresh-btn { display: block; width: 100%; padding: 10px; margin: 10px 0; background: #00aaff; color: white; border: none; border-radius: 5px; font-size: 16px; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🔧 硬件监控</h1>
+    </div>
+    <div id="content">正在连接服务器...</div>
+    <button class="refresh-btn" onclick="loadData()">刷新数据</button>
+    <div class="status" id="status"></div>
+
+    <script>
+        let serverUrl = localStorage.getItem('serverUrl');
+        
+        async function discoverServer() {
+            // 尝试从localStorage获取已保存的服务器地址
+            if (serverUrl) return serverUrl;
+            
+            // 尝试常见局域网IP段
+            const commonIPs = [];
+            for (let i = 1; i <= 20; i++) {
+                commonIPs.push(`http://192.168.31.${i}:8000`);
+                commonIPs.push(`http://192.168.1.${i}:8000`);
+            }
+            
+            for (let url of commonIPs) {
+                try {
+                    const res = await fetch(url + '/data', { mode: 'cors', timeout: 1000 });
+                    if (res.ok) {
+                        serverUrl = url;
+                        localStorage.setItem('serverUrl', url);
+                        return url;
+                    }
+                } catch(e) {}
+            }
+            return null;
+        }
+        
+        async function loadData() {
+            const content = document.getElementById('content');
+            const status = document.getElementById('status');
+            
+            if (!serverUrl) {
+                content.innerHTML = '<div class="error">正在搜索服务器...</div>';
+                serverUrl = await discoverServer();
+                if (!serverUrl) {
+                    content.innerHTML = '<div class="error">未找到服务器<br>请确保PC端已运行HardwareServer.exe<br><br>或手动输入服务器地址：<br><input type="text" id="manualIp" placeholder="例如: 192.168.31.10" style="padding:5px;width:80%;margin:5px 0;"><br><button onclick="setManualServer()" style="padding:5px 10px;">连接</button></div>';
+                    return;
+                }
+            }
+            
+            try {
+                const res = await fetch(serverUrl + '/data', { mode: 'cors' });
+                if (!res.ok) throw new Error('服务器错误');
+                const d = await res.json();
+                renderData(d);
+                status.textContent = '最后更新: ' + d.time;
+            } catch(e) {
+                content.innerHTML = '<div class="error">连接失败<br>服务器: ' + serverUrl + '<br><button onclick="clearServer()">重新搜索</button></div>';
+                status.textContent = '连接失败';
+            }
+        }
+        
+        function renderData(d) {
+            let html = '';
+            
+            // CPU
+            html += '<div class="section"><h2>💻 CPU</h2>';
+            if (d.cpu) {
+                if (d.cpu.temp) html += '<div class="row"><span class="label">温度</span><span class="value temp">' + d.cpu.temp.toFixed(1) + '°C</span></div>';
+                if (d.cpu.load) html += '<div class="row"><span class="label">负载</span><span class="value load">' + d.cpu.load.toFixed(1) + '%</span></div>';
+                if (d.cpu.freq) html += '<div class="row"><span class="label">频率</span><span class="value">' + d.cpu.freq.toFixed(0) + ' MHz</span></div>';
+            }
+            html += '</div>';
+            
+            // GPU
+            if (d.gpu && d.gpu.length > 0) {
+                html += '<div class="section"><h2>🎮 GPU: ' + d.gpu[0].name + '</h2>';
+                if (d.gpu[0].temp) html += '<div class="row"><span class="label">温度</span><span class="value temp">' + d.gpu[0].temp.toFixed(1) + '°C</span></div>';
+                if (d.gpu[0].power) html += '<div class="row"><span class="label">功耗</span><span class="value power">' + d.gpu[0].power.toFixed(1) + ' W</span></div>';
+                if (d.gpu[0].fan) html += '<div class="row"><span class="label">风扇</span><span class="value fan">' + d.gpu[0].fan + '%</span></div>';
+                if (d.gpu[0].load) html += '<div class="row"><span class="label">负载</span><span class="value load">' + d.gpu[0].load.toFixed(1) + '%</span></div>';
+                if (d.gpu[0].pcie_tx) html += '<div class="row"><span class="label">PCIE Tx</span><span class="value">' + d.gpu[0].pcie_tx.toFixed(2) + ' MB/s</span></div>';
+                if (d.gpu[0].pcie_rx) html += '<div class="row"><span class="label">PCIE Rx</span><span class="value">' + d.gpu[0].pcie_rx.toFixed(2) + ' MB/s</span></div>';
+                html += '</div>';
+            }
+            
+            // 内存
+            if (d.memory) {
+                html += '<div class="section"><h2>📊 内存</h2>';
+                html += '<div class="row"><span class="label">使用</span><span class="value mem">' + d.memory.used.toFixed(1) + ' / ' + d.memory.total.toFixed(1) + ' GB (' + d.memory.percent.toFixed(1) + '%)</span></div>';
+                html += '</div>';
+            }
+            
+            // 网络
+            if (d.network && d.network.length > 0) {
+                html += '<div class="section"><h2>🌐 网络</h2>';
+                d.network.forEach(nic => {
+                    html += '<div class="net-section">';
+                    html += '<div style="color:#00aaff;font-weight:bold;margin:5px 0;">' + nic.name + '</div>';
+                    let upStr = nic.upload < 1024 ? nic.upload.toFixed(1) + ' KB/s' : (nic.upload/1024).toFixed(1) + ' MB/s';
+                    let downStr = nic.download < 1024 ? nic.download.toFixed(1) + ' KB/s' : (nic.download/1024).toFixed(1) + ' MB/s';
+                    html += '<div class="row"><span class="up">↑ 上传</span><span class="value">' + upStr + '</span></div>';
+                    html += '<div class="row"><span class="down">↓ 下载</span><span class="value">' + downStr + '</span></div>';
+                    html += '</div>';
+                });
+                html += '</div>';
+            }
+            
+            document.getElementById('content').innerHTML = html;
+        }
+        
+        function setManualServer() {
+            const ip = document.getElementById('manualIp').value;
+            if (ip) {
+                serverUrl = 'http://' + ip + ':8000';
+                localStorage.setItem('serverUrl', serverUrl);
+                loadData();
+            }
+        }
+        
+        function clearServer() {
+            localStorage.removeItem('serverUrl');
+            serverUrl = null;
+            loadData();
+        }
+        
+        // 初始加载
+        loadData();
+        // 每3秒自动刷新
+        setInterval(loadData, 3000);
+    </script>
+</body>
+</html>
